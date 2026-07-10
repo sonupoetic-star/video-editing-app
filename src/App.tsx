@@ -3,6 +3,7 @@ import './App.css'
 import { VideoUploader } from './components/VideoUploader'
 import { EffectsPanel } from './components/EffectsPanel'
 import { TrimControls } from './components/TrimControls'
+import { ViralEffectsPanel } from './components/ViralEffectsPanel'
 import { DEFAULT_EFFECTS, toCssFilter, toFfmpegFilter, type Effects } from './effects'
 import { getFFmpeg, fetchFile } from './ffmpeg'
 
@@ -85,63 +86,85 @@ function App() {
 
   return (
     <div className="app">
-      <h1>Video Editor</h1>
-
-      {!videoUrl && <VideoUploader onSelect={handleSelectFile} />}
-
-      {videoUrl && (
-        <div className="editor">
-          <video
-            ref={videoRef}
-            src={videoUrl}
-            controls
-            onLoadedMetadata={handleLoadedMetadata}
-            className="preview"
-          />
-
-          <TrimControls
-            duration={duration}
-            trimStart={trimStart}
-            trimEnd={trimEnd}
-            onChange={(start, end) => {
-              setTrimStart(start)
-              setTrimEnd(end)
-            }}
-            disabled={isExporting}
-          />
-
-          <EffectsPanel effects={effects} onChange={setEffects} disabled={isExporting} />
-
-          <div className="actions">
-            <button onClick={handleExport} disabled={isExporting}>
-              {isExporting ? 'Exporting…' : 'Export video'}
-            </button>
-            <button
-              className="secondary"
-              onClick={() => {
-                setVideoFile(null)
-                setVideoUrl(null)
-                setExportUrl(null)
-              }}
-              disabled={isExporting}
-            >
-              Choose another video
-            </button>
+      <header className="site-header">
+        <div className="brand">
+          <span className="brand-mark">R</span>
+          <div className="brand-text">
+            <h1>Reelcraft</h1>
+            <p className="tagline">Edit clips &amp; add viral effects, entirely in your browser</p>
           </div>
+        </div>
+      </header>
 
-          {isExporting && <p className="log">{exportLog}</p>}
-          {error && <p className="error">{error}</p>}
+      <main className="content">
+        <section className="card">
+          <h2>1. Your video</h2>
+          {!videoUrl && <VideoUploader onSelect={handleSelectFile} />}
 
-          {exportUrl && (
-            <div className="export-result">
-              <video src={exportUrl} controls className="preview" />
-              <a href={exportUrl} download="edited-video.mp4">
-                Download edited video
-              </a>
+          {videoUrl && (
+            <div className="editor">
+              <video
+                ref={videoRef}
+                src={videoUrl}
+                controls
+                onLoadedMetadata={handleLoadedMetadata}
+                className="preview"
+              />
+
+              <TrimControls
+                duration={duration}
+                trimStart={trimStart}
+                trimEnd={trimEnd}
+                onChange={(start, end) => {
+                  setTrimStart(start)
+                  setTrimEnd(end)
+                }}
+                disabled={isExporting}
+              />
+
+              <EffectsPanel effects={effects} onChange={setEffects} disabled={isExporting} />
+
+              <div className="actions">
+                <button className="btn btn-primary" onClick={handleExport} disabled={isExporting}>
+                  {isExporting ? 'Exporting…' : 'Export video'}
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setVideoFile(null)
+                    setVideoUrl(null)
+                    setExportUrl(null)
+                  }}
+                  disabled={isExporting}
+                >
+                  Choose another video
+                </button>
+              </div>
+
+              {isExporting && <p className="log">{exportLog}</p>}
+              {error && <p className="error">{error}</p>}
+
+              {exportUrl && (
+                <div className="export-result">
+                  <video src={exportUrl} controls className="preview" />
+                  <a className="btn btn-success" href={exportUrl} download="edited-video.mp4">
+                    Download edited video
+                  </a>
+                </div>
+              )}
             </div>
           )}
-        </div>
-      )}
+        </section>
+
+        <section className="card">
+          <h2>2. Viral effects</h2>
+          <ViralEffectsPanel videoFile={videoFile} />
+        </section>
+      </main>
+
+      <footer className="site-footer">
+        <p>Reelcraft &mdash; all processing happens locally in your browser via ffmpeg.wasm. Nothing is uploaded.</p>
+      </footer>
     </div>
   )
 }
