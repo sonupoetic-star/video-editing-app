@@ -1,9 +1,11 @@
+/* Font URLs are prefixed with the Vite `base` path (see vite.config.ts) since
+   CSS can't use import.meta.env.BASE_URL - keep these in sync if base changes. */
 @font-face {
   font-family: 'Inter';
   font-weight: 400;
   font-style: normal;
   font-display: swap;
-  src: url('/fonts/inter-regular.woff') format('woff');
+  src: url('/video-editing-app/fonts/inter-regular.woff') format('woff');
 }
 
 @font-face {
@@ -11,7 +13,7 @@
   font-weight: 600;
   font-style: normal;
   font-display: swap;
-  src: url('/fonts/inter-semibold.woff') format('woff');
+  src: url('/video-editing-app/fonts/inter-semibold.woff') format('woff');
 }
 
 @font-face {
@@ -19,7 +21,39 @@
   font-weight: 700;
   font-style: normal;
   font-display: swap;
-  src: url('/fonts/inter-bold.woff') format('woff');
+  src: url('/video-editing-app/fonts/inter-bold.woff') format('woff');
+}
+
+@font-face {
+  font-family: 'Playfair Display';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('/video-editing-app/fonts/playfair-display-bold.woff') format('woff');
+}
+
+@font-face {
+  font-family: 'Bebas Neue';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('/video-editing-app/fonts/bebas-neue-regular.woff') format('woff');
+}
+
+@font-face {
+  font-family: 'Roboto Mono';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('/video-editing-app/fonts/roboto-mono-regular.woff') format('woff');
+}
+
+@font-face {
+  font-family: 'Roboto Mono';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('/video-editing-app/fonts/roboto-mono-bold.woff') format('woff');
 }
 
 :root {

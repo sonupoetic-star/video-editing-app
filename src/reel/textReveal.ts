@@ -7,7 +7,7 @@ export type TextPosition = 'top' | 'center' | 'bottom'
 
 const Y_POSITIONS: Record<TextPosition, number> = { top: 0.12, center: 0.5, bottom: 0.82 }
 
-function escapeDrawtext(text: string): string {
+export function escapeDrawtext(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/:/g, '\\:').replace(/,/g, '\\,')
 }
 
