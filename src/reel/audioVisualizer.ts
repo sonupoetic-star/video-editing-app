@@ -74,7 +74,7 @@ export async function applySpectrumBars(
   const color = colorMap[colorMode]
 
   const filterComplex =
-    `[0:a]showspectrum=s=${w}x${barH}:mode=bar:color=${color}:scale=sqrt:fscale=log:win_size=2048:fps=${Math.round(fps)}[spec];` +
+    `[0:a]showspectrum=s=${w}x${barH}:mode=combined:color=${color}:scale=sqrt:fscale=log:fps=${Math.round(fps)}[spec];` +
     `[spec]format=rgba,colorchannelmixer=aa=${opacity.toFixed(2)}[spec_a];` +
     `[0:v][spec_a]overlay=0:${yPos}:format=auto[out]`
 

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { getFFmpeg, fetchFile } from '../ffmpeg'
 import { probeVideo } from '../reel/probe'
+import { EffectCardGrid } from './EffectCardGrid'
+import type { ViralEffect } from '../reel/effectRegistry'
 import { applySpeedRamp, slowToFastKeyframes } from '../reel/speedRamp'
 import { applyBeatDropCut, type BeatDropStyle } from '../reel/beatDropCut'
 import { applyFreezeZoom } from '../reel/freezeZoom'
@@ -16,90 +18,20 @@ import { applyTextOverlay, type TextStyle } from '../reel/textReveal'
 import { applyZoomBlur } from '../reel/zoomBlur'
 import { applyWaveform, applySpectrumBars, applyCircularVisualizer, applyBassPulse, type WaveStyle, type VisPosition, type SpectrumColorMode } from '../reel/audioVisualizer'
 import { applyAutoReframe, applyFloatingCrop, type ReframeMode, type TargetAspect } from '../reel/autoReframe'
-
-type ViralEffect =
-  | 'speed_ramp' | 'beat_drop' | 'freeze_zoom' | 'glitch' | 'zoom_blur' | 'ken_burns'
-  | 'color_grade' | 'light_leak' | 'vhs' | 'film_8mm' | 'crt'
-  | 'pixelate' | 'mosaic_reveal'
-  | 'reverse' | 'boomerang' | 'echo_trail' | 'seamless_loop'
-  | 'strobe' | 'flicker'
-  | 'text_overlay'
-  | 'waveform' | 'spectrum' | 'circular_vis' | 'bass_pulse'
-  | 'auto_reframe' | 'floating_crop'
+import { applyDuotone, applyColorWash, applyHalftone, listDuotonePresets, type DuotonePreset, type BlendMode } from '../reel/duotone'
+import { applyLetterbox, applyAspectRatioConvert, type AspectRatioPreset, type FillMode } from '../reel/letterbox'
+import { applyNeonGlow, applyEdgeOutline, type NeonColor, type OutlineStyle } from '../reel/neonGlow'
+import { applyTiltShift } from '../reel/tiltShift'
+import { applyMirror, applyKaleidoscope, type MirrorMode } from '../reel/mirrorKaleidoscope'
+import { applyRackFocus, applyFocusPullReveal, type FocusPosition } from '../reel/rackFocus'
+import { applyLowerThird, applyCtaOverlay, applyCountdownOverlay, type CtaStyle, type CtaPosition } from '../reel/lowerThirds'
+import { applyAutoWhiteBalance } from '../reel/colorMatch'
+import { applyParallaxPan, applyParallaxZoom, type PanDirection } from '../reel/parallax'
+import { removeSilence } from '../reel/silenceRemoval'
 
 interface ViralEffectsPanelProps {
   videoFile: File | null
 }
-
-const EFFECT_GROUPS: { label: string; effects: { id: ViralEffect; label: string }[] }[] = [
-  {
-    label: 'Motion & Speed',
-    effects: [
-      { id: 'speed_ramp', label: 'Speed Ramp' },
-      { id: 'freeze_zoom', label: 'Freeze Frame + Zoom' },
-      { id: 'zoom_blur', label: 'Zoom Blur Burst' },
-      { id: 'bass_pulse', label: 'Bass Pulse' },
-    ],
-  },
-  {
-    label: 'Cuts & Rhythm',
-    effects: [
-      { id: 'beat_drop', label: 'Beat Drop Cut' },
-      { id: 'strobe', label: 'Strobe' },
-      { id: 'flicker', label: 'Film Flicker' },
-    ],
-  },
-  {
-    label: 'Look & Grade',
-    effects: [
-      { id: 'glitch', label: 'Glitch Transition' },
-      { id: 'color_grade', label: 'Color Grade' },
-      { id: 'light_leak', label: 'Light Leak' },
-      { id: 'vhs', label: 'VHS' },
-      { id: 'film_8mm', label: '8mm Film' },
-      { id: 'crt', label: 'CRT Monitor' },
-    ],
-  },
-  {
-    label: 'Mosaic',
-    effects: [
-      { id: 'pixelate', label: 'Pixelate' },
-      { id: 'mosaic_reveal', label: 'Mosaic Reveal' },
-    ],
-  },
-  {
-    label: 'Loop & Reverse',
-    effects: [
-      { id: 'reverse', label: 'Reverse' },
-      { id: 'boomerang', label: 'Boomerang' },
-      { id: 'echo_trail', label: 'Echo Trail' },
-      { id: 'seamless_loop', label: 'Seamless Loop' },
-    ],
-  },
-  {
-    label: 'Text',
-    effects: [{ id: 'text_overlay', label: 'Text Overlay' }],
-  },
-  {
-    label: 'Audio Visualizer',
-    effects: [
-      { id: 'waveform', label: 'Waveform' },
-      { id: 'spectrum', label: 'Spectrum Bars' },
-      { id: 'circular_vis', label: 'Circular Visualizer' },
-    ],
-  },
-  {
-    label: 'Reframe',
-    effects: [
-      { id: 'auto_reframe', label: 'Auto Reframe (9:16)' },
-      { id: 'floating_crop', label: 'Floating Crop' },
-    ],
-  },
-  {
-    label: 'Stills',
-    effects: [{ id: 'ken_burns', label: 'Ken Burns (still image)' }],
-  },
-]
 
 function parseTimestamps(input: string): number[] {
   return input
@@ -177,6 +109,40 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
 
   const [reframeMode, setReframeMode] = useState<ReframeMode>('follow_motion')
   const [targetAr, setTargetAr] = useState<TargetAspect>('9:16')
+
+  const [duotonePreset, setDuotonePreset] = useState<DuotonePreset>('spotify_green')
+  const [washColor, setWashColor] = useState('#5000b4')
+  const [washOpacity, setWashOpacity] = useState(0.35)
+  const [washBlend, setWashBlend] = useState<BlendMode>('overlay')
+  const [dotSize, setDotSize] = useState(6)
+
+  const [letterboxRatio, setLetterboxRatio] = useState<AspectRatioPreset>('2.35:1')
+  const [aspectTarget, setAspectTarget] = useState<'9:16' | '1:1' | '4:5' | '16:9' | '4:3'>('9:16')
+  const [fillMode, setFillMode] = useState<FillMode>('blur_pad')
+
+  const [neonColor, setNeonColor] = useState<NeonColor>('cyan')
+  const [neonBlur, setNeonBlur] = useState(12)
+  const [outlineStyle, setOutlineStyle] = useState<OutlineStyle>('neon')
+
+  const [tiltFocus, setTiltFocus] = useState(0.5)
+  const [tiltBlur, setTiltBlur] = useState(20)
+  const [tiltSpeed, setTiltSpeed] = useState(1.0)
+
+  const [mirrorMode, setMirrorMode] = useState<MirrorMode>('horizontal')
+  const [kaleidoRotate, setKaleidoRotate] = useState(true)
+
+  const [rackFrom, setRackFrom] = useState<FocusPosition>('background')
+  const [rackTo, setRackTo] = useState<FocusPosition>('foreground')
+  const [rackAt, setRackAt] = useState(2.0)
+
+  const [lowerName, setLowerName] = useState('Your Name')
+  const [lowerTitle, setLowerTitle] = useState('Content Creator')
+  const [ctaText, setCtaText] = useState('Follow for more')
+  const [ctaStyle, setCtaStyle] = useState<CtaStyle>('bounce')
+  const [ctaPosition, setCtaPosition] = useState<CtaPosition>('bottom')
+  const [countdownFrom, setCountdownFrom] = useState(3)
+
+  const [parallaxDirection, setParallaxDirection] = useState<PanDirection>('right')
 
   const selectEffect = (id: ViralEffect) => {
     setEffect(id)
@@ -313,6 +279,88 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
             await applyFloatingCrop(ffmpeg, inputName, outputName, { targetAr }, setLog)
             break
           }
+          case 'duotone': {
+            await applyDuotone(ffmpeg, inputName, outputName, duotonePreset, 1.0, setLog)
+            break
+          }
+          case 'color_wash': {
+            const hex = washColor.replace('#', '')
+            const r = parseInt(hex.slice(0, 2), 16)
+            const g = parseInt(hex.slice(2, 4), 16)
+            const b = parseInt(hex.slice(4, 6), 16)
+            await applyColorWash(ffmpeg, inputName, outputName, [r, g, b], washOpacity, washBlend, setLog)
+            break
+          }
+          case 'halftone': {
+            await applyHalftone(ffmpeg, inputName, outputName, dotSize, setLog)
+            break
+          }
+          case 'letterbox': {
+            await applyLetterbox(ffmpeg, inputName, outputName, letterboxRatio, 'black', setLog)
+            break
+          }
+          case 'aspect_convert': {
+            await applyAspectRatioConvert(ffmpeg, inputName, outputName, aspectTarget, fillMode, setLog)
+            break
+          }
+          case 'neon_glow': {
+            await applyNeonGlow(ffmpeg, inputName, outputName, neonColor, intensity, neonBlur, 0.5, setLog)
+            break
+          }
+          case 'edge_outline': {
+            await applyEdgeOutline(ffmpeg, inputName, outputName, outlineStyle, neonColor, 2, setLog)
+            break
+          }
+          case 'tilt_shift': {
+            await applyTiltShift(ffmpeg, inputName, outputName, { focusCenter: tiltFocus, blurStrength: tiltBlur, speed: tiltSpeed }, setLog)
+            break
+          }
+          case 'mirror': {
+            await applyMirror(ffmpeg, inputName, outputName, mirrorMode, setLog)
+            break
+          }
+          case 'kaleidoscope': {
+            await applyKaleidoscope(ffmpeg, inputName, outputName, kaleidoRotate, 0.2, 0.5, setLog)
+            break
+          }
+          case 'rack_focus': {
+            await applyRackFocus(ffmpeg, inputName, outputName, rackFrom, rackTo, rackAt, 0.6, 18, setLog)
+            break
+          }
+          case 'focus_pull_reveal': {
+            await applyFocusPullReveal(ffmpeg, inputName, outputName, 0.8, setLog)
+            break
+          }
+          case 'lower_third': {
+            if (!lowerName.trim()) throw new Error('Enter a name.')
+            await applyLowerThird(ffmpeg, inputName, outputName, lowerName, lowerTitle, 0.5, 4.0, 'FF4444', setLog)
+            break
+          }
+          case 'cta_overlay': {
+            if (!ctaText.trim()) throw new Error('Enter CTA text.')
+            await applyCtaOverlay(ffmpeg, inputName, outputName, ctaText, 2.5, ctaPosition, ctaStyle, setLog)
+            break
+          }
+          case 'countdown': {
+            await applyCountdownOverlay(ffmpeg, inputName, outputName, countdownFrom, 180, 'white', setLog)
+            break
+          }
+          case 'auto_white_balance': {
+            await applyAutoWhiteBalance(ffmpeg, inputName, outputName, 128, setLog)
+            break
+          }
+          case 'parallax_pan': {
+            await applyParallaxPan(ffmpeg, inputName, outputName, 0.03, parallaxDirection, 1.15, setLog)
+            break
+          }
+          case 'parallax_zoom': {
+            await applyParallaxZoom(ffmpeg, inputName, outputName, 1.08, 1.02, setLog)
+            break
+          }
+          case 'remove_silence': {
+            await removeSilence(ffmpeg, inputName, outputName, 0.5, -40, 0.05, setLog)
+            break
+          }
         }
       }
 
@@ -332,20 +380,7 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
 
   return (
     <div className="viral-effects">
-      <label className="field">
-        <span>Effect</span>
-        <select value={effect} onChange={(e) => selectEffect(e.target.value as ViralEffect)} disabled={busy}>
-          {EFFECT_GROUPS.map((group) => (
-            <optgroup key={group.label} label={group.label}>
-              {group.effects.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+      <EffectCardGrid value={effect} onChange={selectEffect} disabled={busy} />
 
       <div className="effect-controls">
         {effect === 'speed_ramp' && (
@@ -653,6 +688,241 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
               <option value="center">Center crop</option>
               <option value="rule_of_thirds">Rule of thirds</option>
               <option value="follow_motion">Gentle pan</option>
+            </select>
+          </label>
+        )}
+
+        {effect === 'duotone' && (
+          <label className="field">
+            <span>Preset</span>
+            <select value={duotonePreset} onChange={(e) => setDuotonePreset(e.target.value as DuotonePreset)} disabled={busy}>
+              {listDuotonePresets().map((p) => (
+                <option key={p} value={p}>
+                  {p.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {effect === 'color_wash' && (
+          <>
+            <label className="field">
+              <span>Color</span>
+              <input type="color" value={washColor} onChange={(e) => setWashColor(e.target.value)} disabled={busy} />
+            </label>
+            <label className="field">
+              <span>Opacity (0-1)</span>
+              <input type="number" step="0.05" min={0} max={1} value={washOpacity} onChange={(e) => setWashOpacity(Number(e.target.value))} disabled={busy} />
+            </label>
+            <label className="field">
+              <span>Blend mode</span>
+              <select value={washBlend} onChange={(e) => setWashBlend(e.target.value as BlendMode)} disabled={busy}>
+                <option value="overlay">Overlay</option>
+                <option value="multiply">Multiply</option>
+                <option value="screen">Screen</option>
+                <option value="add">Add</option>
+              </select>
+            </label>
+          </>
+        )}
+
+        {effect === 'halftone' && (
+          <label className="field">
+            <span>Dot size (px)</span>
+            <input type="number" min={2} max={30} value={dotSize} onChange={(e) => setDotSize(Number(e.target.value))} disabled={busy} />
+          </label>
+        )}
+
+        {effect === 'letterbox' && (
+          <label className="field">
+            <span>Ratio</span>
+            <select value={letterboxRatio} onChange={(e) => setLetterboxRatio(e.target.value as AspectRatioPreset)} disabled={busy}>
+              <option value="2.39:1">2.39:1</option>
+              <option value="2.35:1">2.35:1</option>
+              <option value="2.00:1">2.00:1</option>
+              <option value="1.85:1">1.85:1</option>
+              <option value="16:9">16:9</option>
+            </select>
+          </label>
+        )}
+
+        {effect === 'aspect_convert' && (
+          <>
+            <label className="field">
+              <span>Target</span>
+              <select value={aspectTarget} onChange={(e) => setAspectTarget(e.target.value as typeof aspectTarget)} disabled={busy}>
+                <option value="9:16">9:16</option>
+                <option value="1:1">1:1</option>
+                <option value="4:5">4:5</option>
+                <option value="16:9">16:9</option>
+                <option value="4:3">4:3</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Fill mode</span>
+              <select value={fillMode} onChange={(e) => setFillMode(e.target.value as FillMode)} disabled={busy}>
+                <option value="blur_pad">Blurred padding</option>
+                <option value="crop">Crop</option>
+                <option value="pad">Black padding</option>
+              </select>
+            </label>
+          </>
+        )}
+
+        {(effect === 'neon_glow' || effect === 'edge_outline') && (
+          <label className="field">
+            <span>Color</span>
+            <select value={neonColor} onChange={(e) => setNeonColor(e.target.value as NeonColor)} disabled={busy}>
+              <option value="cyan">Cyan</option>
+              <option value="magenta">Magenta</option>
+              <option value="green">Green</option>
+              <option value="yellow">Yellow</option>
+              <option value="orange">Orange</option>
+              <option value="pink">Pink</option>
+              <option value="white">White</option>
+              <option value="blue">Blue</option>
+              {effect === 'neon_glow' && <option value="rainbow">Rainbow</option>}
+            </select>
+          </label>
+        )}
+        {effect === 'neon_glow' && (
+          <>
+            <label className="field">
+              <span>Intensity (0-1)</span>
+              <input type="number" step="0.05" min={0} max={1} value={intensity} onChange={(e) => setIntensity(Number(e.target.value))} disabled={busy} />
+            </label>
+            <label className="field">
+              <span>Glow blur (px)</span>
+              <input type="number" min={2} max={40} value={neonBlur} onChange={(e) => setNeonBlur(Number(e.target.value))} disabled={busy} />
+            </label>
+          </>
+        )}
+        {effect === 'edge_outline' && (
+          <label className="field">
+            <span>Style</span>
+            <select value={outlineStyle} onChange={(e) => setOutlineStyle(e.target.value as OutlineStyle)} disabled={busy}>
+              <option value="neon">Neon</option>
+              <option value="sketch">Sketch</option>
+              <option value="emboss">Emboss</option>
+              <option value="comic">Comic</option>
+            </select>
+          </label>
+        )}
+
+        {effect === 'tilt_shift' && (
+          <>
+            <label className="field">
+              <span>Focus center (0-1)</span>
+              <input type="number" step="0.05" min={0} max={1} value={tiltFocus} onChange={(e) => setTiltFocus(Number(e.target.value))} disabled={busy} />
+            </label>
+            <label className="field">
+              <span>Blur strength</span>
+              <input type="number" min={2} max={40} value={tiltBlur} onChange={(e) => setTiltBlur(Number(e.target.value))} disabled={busy} />
+            </label>
+            <label className="field">
+              <span>Speed (timelapse if &gt;1)</span>
+              <input type="number" step="0.5" min={0.5} max={8} value={tiltSpeed} onChange={(e) => setTiltSpeed(Number(e.target.value))} disabled={busy} />
+            </label>
+          </>
+        )}
+
+        {effect === 'mirror' && (
+          <label className="field">
+            <span>Mode</span>
+            <select value={mirrorMode} onChange={(e) => setMirrorMode(e.target.value as MirrorMode)} disabled={busy}>
+              <option value="horizontal">Horizontal</option>
+              <option value="vertical">Vertical</option>
+              <option value="quad">Quad</option>
+              <option value="diagonal_lr">Diagonal (left-right)</option>
+              <option value="diagonal_rl">Diagonal (right-left)</option>
+            </select>
+          </label>
+        )}
+
+        {effect === 'kaleidoscope' && (
+          <label className="toggle-inline">
+            <input type="checkbox" checked={kaleidoRotate} onChange={(e) => setKaleidoRotate(e.target.checked)} disabled={busy} />
+            Rotate over time
+          </label>
+        )}
+
+        {effect === 'rack_focus' && (
+          <>
+            <label className="field">
+              <span>From</span>
+              <select value={rackFrom} onChange={(e) => setRackFrom(e.target.value as FocusPosition)} disabled={busy}>
+                <option value="background">Background</option>
+                <option value="foreground">Foreground</option>
+                <option value="center">Center</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>To</span>
+              <select value={rackTo} onChange={(e) => setRackTo(e.target.value as FocusPosition)} disabled={busy}>
+                <option value="foreground">Foreground</option>
+                <option value="background">Background</option>
+                <option value="center">Center</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Rack at (s)</span>
+              <input type="number" step="0.1" value={rackAt} onChange={(e) => setRackAt(Number(e.target.value))} disabled={busy} />
+            </label>
+          </>
+        )}
+
+        {effect === 'lower_third' && (
+          <>
+            <label className="field">
+              <span>Name</span>
+              <input type="text" value={lowerName} onChange={(e) => setLowerName(e.target.value)} disabled={busy} />
+            </label>
+            <label className="field">
+              <span>Title</span>
+              <input type="text" value={lowerTitle} onChange={(e) => setLowerTitle(e.target.value)} disabled={busy} />
+            </label>
+          </>
+        )}
+
+        {effect === 'cta_overlay' && (
+          <>
+            <label className="field">
+              <span>Text</span>
+              <input type="text" value={ctaText} onChange={(e) => setCtaText(e.target.value)} disabled={busy} />
+            </label>
+            <label className="field">
+              <span>Style</span>
+              <select value={ctaStyle} onChange={(e) => setCtaStyle(e.target.value as CtaStyle)} disabled={busy}>
+                <option value="bounce">Bounce</option>
+                <option value="pulse">Pulse</option>
+                <option value="slide">Slide</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Position</span>
+              <select value={ctaPosition} onChange={(e) => setCtaPosition(e.target.value as CtaPosition)} disabled={busy}>
+                <option value="top">Top</option>
+                <option value="center">Center</option>
+                <option value="bottom">Bottom</option>
+              </select>
+            </label>
+          </>
+        )}
+
+        {effect === 'countdown' && (
+          <label className="field">
+            <span>Count from</span>
+            <input type="number" min={2} max={10} value={countdownFrom} onChange={(e) => setCountdownFrom(Number(e.target.value))} disabled={busy} />
+          </label>
+        )}
+
+        {(effect === 'parallax_pan') && (
+          <label className="field">
+            <span>Direction</span>
+            <select value={parallaxDirection} onChange={(e) => setParallaxDirection(e.target.value as PanDirection)} disabled={busy}>
+              <option value="right">Right</option>
+              <option value="left">Left</option>
             </select>
           </label>
         )}

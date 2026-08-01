@@ -1,4 +1,5 @@
 import type { FFmpeg } from '@ffmpeg/ffmpeg'
+import { withBase } from '../baseUrl'
 
 const FONT_FILENAME = 'font.woff'
 let loaded = false
@@ -10,7 +11,7 @@ let loaded = false
  */
 export async function ensureFont(ffmpeg: FFmpeg): Promise<string> {
   if (loaded) return FONT_FILENAME
-  const res = await fetch('/fonts/inter-bold.woff')
+  const res = await fetch(withBase('/fonts/inter-bold.woff'))
   const bytes = new Uint8Array(await res.arrayBuffer())
   await ffmpeg.writeFile(FONT_FILENAME, bytes)
   loaded = true
