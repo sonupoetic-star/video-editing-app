@@ -101,7 +101,11 @@ export function slowToFastKeyframes(
   fastSpeed = 3.0,
   transitionDur = 0.1,
 ): SpeedKeyframe[] {
-  const at = rampAt ?? duration * 0.55
+  // Cap the auto ramp point: the slow-mo segment's *output* duration is
+  // (rampAt / slowSpeed), which explodes for long input videos (e.g. 55% of
+  // a 60s clip at 0.25x = 33s of input -> 132s of software-encoded output).
+  // A short slow-mo build-up is also the more typical viral-Reels look.
+  const at = rampAt ?? Math.min(duration * 0.55, 3.0)
   return [
     { t: 0, speed: slowSpeed },
     { t: at, speed: slowSpeed },

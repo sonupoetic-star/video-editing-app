@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { getFFmpeg, fetchFile } from '../ffmpeg'
+import { useRef, useState } from 'react'
+import { getFFmpeg, fetchFile, cancelFFmpeg } from '../ffmpeg'
 import { probeVideo } from '../reel/probe'
 import { EffectCardGrid } from './EffectCardGrid'
 import type { ViralEffect } from '../reel/effectRegistry'
@@ -31,6 +31,9 @@ import { removeSilence } from '../reel/silenceRemoval'
 
 interface ViralEffectsPanelProps {
   videoFile: File | null
+  trimStart: number
+  trimEnd: number
+  duration: number
 }
 
 function parseTimestamps(input: string): number[] {
@@ -42,7 +45,7 @@ function parseTimestamps(input: string): number[] {
     .filter((n) => !Number.isNaN(n))
 }
 
-export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
+export function ViralEffectsPanel({ videoFile, trimStart, trimEnd, duration }: ViralEffectsPanelProps) {
   const [effect, setEffect] = useState<ViralEffect>('speed_ramp')
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState('')
@@ -150,7 +153,15 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
     setError(null)
   }
 
+  const cancelledRef = useRef(false)
+
+  const handleCancel = () => {
+    cancelledRef.current = true
+    cancelFFmpeg()
+  }
+
   const run = async () => {
+    cancelledRef.current = false
     setBusy(true)
     setError(null)
     setResultUrl(null)
@@ -167,29 +178,46 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
         await applyKenBurns(ffmpeg, inputName, outputName, { duration: kbDuration, direction: kbDirection, grade: kbGrade }, setLog)
       } else {
         if (!videoFile) throw new Error('Upload a video first.')
-        const inputName = 'reel_input' + (videoFile.name.match(/\.\w+$/)?.[0] ?? '.mp4')
-        await ffmpeg.writeFile(inputName, await fetchFile(videoFile))
+        const rawInputName = 'reel_input' + (videoFile.name.match(/\.\w+$/)?.[0] ?? '.mp4')
+        await ffmpeg.writeFile(rawInputName, await fetchFile(videoFile))
+
+        // If the Trim tool was used to shrink the range, trim first (a fast
+        // stream-copy, no re-encoding) so effects only process that range -
+        // otherwise every effect always processes the full original upload,
+        // which can make software-encoded effects like Speed Ramp take much
+        // longer than necessary on long videos.
+        let inputName = rawInputName
+        const isTrimmed = trimStart > 0.05 || (duration > 0 && trimEnd < duration - 0.05)
+        if (isTrimmed) {
+          inputName = 'reel_input_trimmed.mp4'
+          setLog('Trimming to selected range...')
+          await ffmpeg.exec(['-i', rawInputName, '-ss', trimStart.toFixed(2), '-to', trimEnd.toFixed(2), '-c', 'copy', inputName])
+        }
+        // Timestamp fields are entered while watching the full original
+        // video, so re-base them onto the (now possibly trimmed) clip's
+        // own 0-based timeline.
+        const adj = (t: number) => Math.max(0, t - (isTrimmed ? trimStart : 0))
 
         switch (effect) {
           case 'speed_ramp': {
             const info = await probeVideo(ffmpeg, inputName)
-            const keyframes = slowToFastKeyframes(info.duration, rampAt === '' ? undefined : Number(rampAt), slowSpeed, fastSpeed)
+            const keyframes = slowToFastKeyframes(info.duration, rampAt === '' ? undefined : adj(Number(rampAt)), slowSpeed, fastSpeed)
             await applySpeedRamp(ffmpeg, inputName, outputName, keyframes, setLog)
             break
           }
           case 'beat_drop': {
-            const beats = parseTimestamps(beatTimestamps)
+            const beats = parseTimestamps(beatTimestamps).map(adj)
             if (beats.length === 0) throw new Error('Enter at least one beat timestamp.')
             await applyBeatDropCut(ffmpeg, inputName, outputName, { beatTimes: beats, style: beatStyle, shake }, setLog)
             break
           }
           case 'freeze_zoom': {
             if (freezeAt === '') throw new Error('Enter a freeze timestamp.')
-            await applyFreezeZoom(ffmpeg, inputName, outputName, { freezeAt: Number(freezeAt), freezeDur, zoomFactor, flash }, setLog)
+            await applyFreezeZoom(ffmpeg, inputName, outputName, { freezeAt: adj(Number(freezeAt)), freezeDur, zoomFactor, flash }, setLog)
             break
           }
           case 'glitch': {
-            const points = parseTimestamps(glitchTimestamps)
+            const points = parseTimestamps(glitchTimestamps).map(adj)
             if (points.length === 0) throw new Error('Enter at least one glitch timestamp.')
             await applyGlitchTransition(ffmpeg, inputName, outputName, { glitchAt: points, glitchDur, rgbShiftPx: rgbShift, intensity }, setLog)
             break
@@ -227,7 +255,7 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
             break
           }
           case 'mosaic_reveal': {
-            await applyMosaicReveal(ffmpeg, inputName, outputName, { at: Number(revealAt) || 0, duration: revealDur, direction: revealDirection }, setLog)
+            await applyMosaicReveal(ffmpeg, inputName, outputName, { at: adj(Number(revealAt) || 0), duration: revealDur, direction: revealDirection }, setLog)
             break
           }
           case 'reverse': {
@@ -247,7 +275,7 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
             break
           }
           case 'strobe': {
-            await applyStrobe(ffmpeg, inputName, outputName, { at: Number(strobeAt) || 0, duration: strobeDur, hz: strobeHz, style: strobeStyle }, setLog)
+            await applyStrobe(ffmpeg, inputName, outputName, { at: adj(Number(strobeAt) || 0), duration: strobeDur, hz: strobeHz, style: strobeStyle }, setLog)
             break
           }
           case 'flicker': {
@@ -256,7 +284,7 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
           }
           case 'text_overlay': {
             if (!textContent.trim()) throw new Error('Enter some text.')
-            await applyTextOverlay(ffmpeg, inputName, outputName, textContent, { style: textStyle, at: Number(textAt) || 0, duration: textDuration }, setLog)
+            await applyTextOverlay(ffmpeg, inputName, outputName, textContent, { style: textStyle, at: adj(Number(textAt) || 0), duration: textDuration }, setLog)
             break
           }
           case 'waveform': {
@@ -324,7 +352,7 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
             break
           }
           case 'rack_focus': {
-            await applyRackFocus(ffmpeg, inputName, outputName, rackFrom, rackTo, rackAt, 0.6, 18, setLog)
+            await applyRackFocus(ffmpeg, inputName, outputName, rackFrom, rackTo, adj(rackAt), 0.6, 18, setLog)
             break
           }
           case 'focus_pull_reveal': {
@@ -370,7 +398,7 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
       setLog('Done!')
     } catch (err) {
       console.error(err)
-      setError(err instanceof Error ? err.message : 'Effect failed')
+      setError(cancelledRef.current ? 'Cancelled.' : err instanceof Error ? err.message : 'Effect failed')
     } finally {
       setBusy(false)
     }
@@ -962,9 +990,23 @@ export function ViralEffectsPanel({ videoFile }: ViralEffectsPanelProps) {
         )}
       </div>
 
-      <button onClick={run} disabled={busy || !canRun}>
-        {busy ? 'Processing…' : 'Apply Effect'}
-      </button>
+      <div className="actions">
+        <button onClick={run} disabled={busy || !canRun}>
+          {busy ? 'Processing…' : 'Apply Effect'}
+        </button>
+        {busy && (
+          <button type="button" className="btn btn-secondary" onClick={handleCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+
+      {!busy && effect !== 'ken_burns' && (
+        <p className="hint">
+          Software video encoding runs entirely in your browser, so longer clips and multi-pass effects (like Speed
+          Ramp) can take a while. Trim to a short highlight first to speed things up.
+        </p>
+      )}
 
       {busy && <p className="log">{log}</p>}
       {error && <p className="error">{error}</p>}

@@ -9,7 +9,7 @@ import { Stage } from './components/Stage'
 import { TextPanel } from './components/TextPanel'
 import { AudioPanel, type AudioSettings } from './components/AudioPanel'
 import { DEFAULT_EFFECTS, toCssFilter, toFfmpegFilter, type Effects } from './effects'
-import { getFFmpeg, fetchFile } from './ffmpeg'
+import { getFFmpeg, fetchFile, cancelFFmpeg } from './ffmpeg'
 import { createTextLayer, buildDrawtextFilters, type TextLayer } from './textLayers'
 import { applyAudioMix, type VolumeKeyframe } from './reel/audioMix'
 
@@ -86,8 +86,16 @@ function App() {
     setSelectedLayerId((cur) => (cur === id ? null : cur))
   }
 
+  const exportCancelledRef = useRef(false)
+
+  const handleCancelExport = () => {
+    exportCancelledRef.current = true
+    cancelFFmpeg()
+  }
+
   const handleExport = async () => {
     if (!videoFile) return
+    exportCancelledRef.current = false
     setIsExporting(true)
     setExportLog('Loading ffmpeg...')
     setExportUrl(null)
@@ -143,7 +151,7 @@ function App() {
       setExportLog('Done!')
     } catch (err) {
       console.error(err)
-      setError(err instanceof Error ? err.message : 'Export failed')
+      setError(exportCancelledRef.current ? 'Cancelled.' : err instanceof Error ? err.message : 'Export failed')
     } finally {
       setIsExporting(false)
     }
@@ -210,7 +218,9 @@ function App() {
                   />
                 )}
                 {activeTab === 'audio' && <AudioPanel value={audio} onChange={setAudio} disabled={isExporting} />}
-                {activeTab === 'viral' && <ViralEffectsPanel videoFile={videoFile} />}
+                {activeTab === 'viral' && (
+                  <ViralEffectsPanel videoFile={videoFile} trimStart={trimStart} trimEnd={trimEnd} duration={duration} />
+                )}
               </div>
 
               {activeTab !== 'viral' && (
@@ -218,6 +228,11 @@ function App() {
                   <button className="btn btn-primary" onClick={handleExport} disabled={isExporting}>
                     {isExporting ? 'Exporting…' : 'Export video'}
                   </button>
+                  {isExporting && (
+                    <button type="button" className="btn btn-secondary" onClick={handleCancelExport}>
+                      Cancel
+                    </button>
+                  )}
                   <button
                     className="btn btn-secondary"
                     onClick={() => {
